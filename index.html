@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  />
+  <title>Boardwalk Blitz</title>
+  <style>
+    @font-face {
+      font-family: Anton;
+      src: url("data:font/woff2;base64,FONT(anton/files/anton-latin-400-normal)");
+    }
+    @font-face {
+      font-family: Barlow;
+      src: url("data:font/woff2;base64,FONT(barlow-condensed/files/barlow-condensed-latin-700-normal)");
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    :root {
+      --ink: #131820;
+      --sun: #ffca7c;
+      --pad: clamp(16px, 2.7vw, 46px);
+      color: white;
+      font:
+        clamp(16px, 1.26vw, 22px) Barlow,
+        sans-serif;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: var(--ink);
+    }
+    canvas {
+      display: block;
+      cursor: none;
+    }
+    body:before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(
+          180deg,
+          #100f18a6,
+          transparent 19%,
+          transparent 73%,
+          #120c1440
+        ),
+        radial-gradient(ellipse at 50% 44%, transparent 44%, #150e1738 99%);
+    }
+    #brand,
+    #clock,
+    #right,
+    #guide,
+    #aim,
+    #popup,
+    #stick,
+    #streak {
+      position: fixed;
+      pointer-events: none;
+      text-shadow: 0 2px 6px #0009;
+    }
+    #brand {
+      top: var(--pad);
+      left: var(--pad);
+      font: italic 1.28rem/1 Anton;
+      letter-spacing: 0.03em;
+    }
+    #brand b {
+      font-weight: 400;
+      color: var(--sun);
+      margin-left: 0.22em;
+    }
+    #brand small {
+      display: block;
+      font: 0.79rem Barlow;
+      letter-spacing: 0.18em;
+      margin-top: 0.34rem;
+    }
+    #clock,
+    #right {
+      top: var(--pad);
+      display: flex;
+      align-items: center;
+      gap: 0.64rem;
+    }
+    #clock {
+      left: 50%;
+      transform: translateX(-50%);
+      font: 1.75rem/1 Anton;
+      min-width: 5.7rem;
+      justify-content: center;
+      letter-spacing: 0.035em;
+      padding-bottom: 0.54rem;
+      border-bottom: 2px solid #fff4;
+    }
+    #clock svg {
+      width: 1.14rem;
+    }
+    #bar {
+      position: absolute;
+      background: var(--sun);
+      height: 2px;
+      bottom: -2px;
+      left: 0;
+      width: 100%;
+      transform-origin: left;
+    }
+    #right {
+      right: var(--pad);
+      gap: 1.2rem;
+    }
+    #scorebox {
+      display: grid;
+      justify-items: end;
+    }
+    #scorebox span {
+      color: #fff;
+      letter-spacing: 0.15em;
+      font-size: 0.76rem;
+      line-height: 1;
+    }
+    #score {
+      font: 1.55rem/1.16 Anton;
+      min-width: 2ch;
+      text-align: right;
+    }
+    button {
+      pointer-events: auto;
+      font: 1.1rem Barlow;
+      color: var(--ink);
+      background: var(--sun);
+      border: 0;
+      border-radius: 0.22rem;
+      cursor: pointer;
+      padding: 0.6rem 1.42rem;
+    }
+    #pause {
+      padding: 0;
+      width: 2.22rem;
+      height: 2.22rem;
+      display: grid;
+      place-items: center;
+      background: #17171b64;
+      border-radius: 50%;
+      border: 1px solid #fff8;
+      color: white;
+    }
+    #pause:hover {
+      background: #12171fba;
+    }
+    #pause svg {
+      width: 32%;
+    }
+    #guide {
+      bottom: calc(1.7rem + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 0.56em;
+      padding: 0.6rem 1rem;
+      background: #11141bc2;
+      color: white;
+      transition: opacity 0.3s;
+      border-radius: 0.3rem;
+      letter-spacing: 0.025em;
+      font-size: 1rem;
+    }
+    kbd {
+      font: 0.84em Barlow;
+      color: white;
+      border: 1px solid #fffc;
+      border-radius: 0.2em;
+      padding: 0.12em 0.36em;
+    }
+    #guide i {
+      display: block;
+      height: 1.16em;
+      border-left: 1px solid #fff5;
+      margin: 0 0.25em;
+    }
+    #guide svg {
+      height: 1.26em;
+      color: white;
+    }
+    #aim {
+      width: 26px;
+      height: 26px;
+      transform: translate(-50%, -50%);
+      border: 1.6px solid white;
+      border-radius: 100%;
+      box-shadow:
+        0 0 0 1px #10172b99,
+        inset 0 0 0 1px #10172b99;
+      display: grid;
+      place-items: center;
+    }
+    #aim:after {
+      content: "";
+      width: 4px;
+      height: 4px;
+      background: white;
+      box-shadow: 0 0 0 1px #10172b99;
+      border-radius: 100%;
+    }
+    #aim.hot {
+      border-color: var(--sun);
+      box-shadow:
+        0 0 0 1.6px #0e1420ce,
+        inset 0 0 0 1.4px #0e1420b0;
+    }
+    #popup,
+    #streak {
+      color: var(--sun);
+      text-shadow: 0 2px 4px #150c09cc;
+      font: 1.65rem/1 Anton;
+      text-align: center;
+      white-space: nowrap;
+    }
+    #popup small {
+      display: block;
+      font: 1rem Barlow;
+      letter-spacing: 0.08em;
+      color: white;
+    }
+    #streak {
+      right: var(--pad);
+      top: calc(var(--pad) + 3.35rem);
+      font-size: 1.1rem;
+    }
+    #stick {
+      bottom: calc(24px + env(safe-area-inset-bottom));
+      left: calc(22px + env(safe-area-inset-left));
+      border: 2px solid #fff9;
+      background: #15203966;
+      width: 108px;
+      height: 108px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+    }
+    #stick:not(.held) {
+      opacity: 0.7;
+    }
+    #stick.held {
+      border-color: var(--sun);
+      bottom: auto;
+    }
+    #stick:after {
+      content: "MOVE";
+      position: absolute;
+      bottom: 7px;
+      letter-spacing: 0.15em;
+      font-size: 10px;
+    }
+    #stick.held:after {
+      display: none;
+    }
+    html,
+    body {
+      overscroll-behavior: none;
+      -webkit-touch-callout: none;
+    }
+    #stick div {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: #fff9;
+      border: 2px solid white;
+    }
+    #veil {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: #101b3999;
+      backdrop-filter: blur(5px);
+    }
+    article {
+      background: #10141bed;
+      border-radius: 0.6rem;
+      padding: 1.8rem 2.4rem;
+      text-align: center;
+      max-width: 95vw;
+    }
+    h1 {
+      font: 2.65rem/1 Anton;
+      transform: skew(-7deg);
+      margin: 0 0 1rem;
+    }
+    p {
+      font-size: 1.2rem;
+      margin: 0.75rem 0 1.2rem;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 640px), (max-height: 490px) {
+      :root {
+        --pad: 12px;
+        font-size: 14px;
+      }
+      #brand {
+        font-size: 14px;
+      }
+      #scorebox {
+        padding: 0.37rem 0.53rem;
+        gap: 0.35rem;
+      }
+      #scorebox span {
+        display: none;
+      }
+      #clock {
+        font-size: 1.4rem;
+        min-width: 5rem;
+        gap: 0.3rem;
+        padding: 0.45rem 0.5rem;
+      }
+      #guide {
+        bottom: calc(1rem + env(safe-area-inset-bottom));
+        padding: 0.4rem 0.55rem;
+      }
+      article {
+        padding: 1.3rem;
+      }
+    }
+    body.touch #guide {
+      left: auto;
+      right: var(--pad);
+      transform: none;
+    }
+
+    :root {
+      --mint: #78ffdb;
+      --pad: clamp(16px, 2.1vw, 38px);
+    }
+    #brand {
+      letter-spacing: 0.025em;
+      line-height: 1.04;
+      font-size: 1.47rem;
+    }
+    #brand small {
+      font: 0.84rem Barlow;
+      letter-spacing: 0.11em;
+    }
+    #brand #hoops {
+      color: var(--mint);
+      margin-top: 0.16rem;
+    }
+    #clock {
+      font-size: 1.95rem;
+      font-variant-numeric: tabular-nums;
+    }
+    #clock.urgent {
+      color: #ff8964;
+    }
+    #clock.free {
+      font: bold 2rem/1 system-ui;
+    }
+    #clock.free #bar {
+      background-color: var(--mint);
+    }
+    #clock.free svg {
+      display: none;
+    }
+    #score {
+      font-size: 1.95rem;
+    }
+    #scorebox #best {
+      letter-spacing: 0.07em;
+      color: var(--sun);
+      font-size: 0.82rem;
+    }
+    #aim.locked {
+      border: 2px solid var(--mint);
+      width: 29px;
+      height: 29px;
+      box-shadow:
+        0 0 14px #3cfcc88c,
+        0 0 0 1px #162834;
+    }
+    #aim.locked:after {
+      background: var(--mint);
+    }
+    #streak {
+      top: calc(var(--pad) + 4.65rem);
+      font: italic 1.28rem Anton;
+      transform: skew(-4deg);
+      padding-bottom: 4px;
+    }
+    #streak:after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 3px;
+      background: var(--sun);
+      transform: scaleX(var(--chain));
+      transform-origin: left;
+    }
+    #popup {
+      font-size: 2rem;
+      color: #ffe1a0;
+      -webkit-text-stroke: 0.5px #663618;
+    }
+    #popup small {
+      -webkit-text-stroke: 0;
+      text-shadow:
+        0 1px 5px #110c18,
+        0 1px 2px #110c18;
+    }
+    #popup.basket {
+      color: var(--mint);
+    }
+    #veil {
+      background: linear-gradient(10deg, #102530bb, #1725396b);
+    }
+    article {
+      border-top: 4px solid var(--sun);
+      background: linear-gradient(140deg, #1d3441f5, #0a1422f5);
+      padding: 1.65rem 2rem;
+      max-height: 96%;
+      overflow: auto;
+      box-shadow: 0 18px 48px #0f112e59;
+    }
+    h1 {
+      font-size: clamp(2rem, 7vw, 3.8rem);
+      letter-spacing: 0.012em;
+      margin: 0.45rem 0;
+    }
+    article p {
+      margin: 0.5rem 0 0.9rem;
+    }
+    #stats {
+      margin: -0.45rem 0 1rem;
+      color: #ccdedf;
+    }
+    #record {
+      letter-spacing: 0.16em;
+      color: var(--mint);
+    }
+    #mode {
+      color: var(--mint);
+      background: transparent;
+      display: block;
+      margin: 0.75rem auto 0;
+      padding: 0.3rem 0.6rem;
+    }
+    #resume:not([hidden]) + #restart {
+      background: #ffffff18;
+      color: white;
+    }
+    #pause:focus-visible,
+    article button:focus-visible {
+      outline: 2px solid white;
+      outline-offset: 4px;
+    }
+    @media (max-width: 640px), (max-height: 490px) {
+      :root {
+        --pad: 12px;
+      }
+      #brand {
+        font-size: clamp(11px, 3.35vw, 15px);
+      }
+      #brand small {
+        font-size: 0.72rem;
+      }
+      #right {
+        gap: 0.15rem;
+      }
+      #scorebox {
+        padding: 0.1rem 0.45rem;
+      }
+      #score,
+      #clock {
+        font-size: 1.45rem;
+      }
+      #best:not(:empty) {
+        display: block;
+        font-size: 0.67rem;
+      }
+      #clock {
+        min-width: 4.7rem;
+        padding: 0.2rem 0.25rem 0.4rem;
+      }
+      #pause {
+        height: 2.55rem;
+        width: 2.55rem;
+      }
+      article {
+        padding: 0.95rem;
+        max-width: 96vw;
+      }
+      #streak {
+        font-size: 1rem;
+        top: calc(var(--pad) + 3.64rem);
+      }
+      #guide {
+        font-size: 0.96rem;
+      }
+    }
+    @media (max-height: 490px) {
+      #stick {
+        width: 93px;
+        height: 93px;
+      }
+      #stick:after {
+        bottom: 4px;
+      }
+      #stick div {
+        width: 39px;
+        height: 39px;
+      }
+      #mode {
+        margin-top: 0.3rem;
+      }
+      article p {
+        margin: 0.2rem 0 0.6rem;
+      }
+    }
+    #brand #hoops {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-style: normal;
+    }
+    #hoops i {
+      height: 0.63rem;
+      width: 0.63rem;
+      border: 1.6px solid currentColor;
+      transform: skew(-12deg);
+      border-radius: 1px;
+      background: #1021237a;
+    }
+    #hoops i.done {
+      background: var(--mint);
+      box-shadow: 0 0 7px #3cfcc88c;
+    }
+    .options {
+      border-top: 1px solid #fff3;
+      display: flex;
+      justify-content: center;
+      gap: 0.45rem;
+      margin-top: 0.7rem;
+      padding-top: 0.45rem;
+    }
+    .options button {
+      background: transparent;
+      color: #dfe3ed;
+      font-size: 1rem;
+      padding: 0.38rem 0.74rem;
+    }
+    .options button[aria-pressed="true"] {
+      color: var(--mint);
+    }
+    @media (max-height: 400px) {
+      .options {
+        margin-top: 0.1rem;
+        padding-top: 0.05rem;
+      }
+      #mode {
+        margin-top: 0.15rem;
+      }
+      h1 {
+        font-size: 2rem;
+        margin: 0.3rem 0;
+      }
+    }
+    article,
+    article * {
+      touch-action: pan-y;
+    }
+    article {
+      max-height: 94dvh;
+      overscroll-behavior: contain;
+    }
+    #sprint,
+    #personal,
+    #top li:first-child {
+      color: var(--mint);
+    }
+    #sprint,
+    #post {
+      margin: 0 0 0.75rem;
+    }
+    #tag {
+      width: 5rem;
+      border: 1px solid #fff6;
+      border-radius: 0.3rem;
+      padding: 0.46rem 0.4rem;
+      color: white;
+      background: #0b1725;
+      text-align: center;
+      font: 1.15rem Barlow;
+      text-transform: uppercase;
+      user-select: text;
+      letter-spacing: 0.12em;
+    }
+    #submit {
+      font-size: 1.05rem;
+      padding: 0.45rem 0.8rem;
+    }
+    #times {
+      color: var(--sun);
+    }
+    #leaders {
+      width: min(24rem, 89vw);
+      padding: 1.1rem;
+    }
+    #leaders h2 {
+      font: italic 2.2rem/1 Anton;
+      margin: 0.4rem auto;
+    }
+    #leaders small {
+      color: var(--sun);
+      letter-spacing: 0.16em;
+    }
+    #top {
+      padding: 0;
+      margin: 0.7rem 0;
+      font-variant-numeric: tabular-nums;
+    }
+    #top li {
+      display: grid;
+      grid-template-columns: 1fr 2fr 2fr;
+      text-align: left;
+      border-bottom: 1px solid #fff2;
+      padding: 0.28rem 0.55rem;
+    }
+    #top li span:first-child {
+      color: var(--sun);
+    }
+    #top li span:last-child {
+      text-align: right;
+    }
+    #empty:not(:empty) {
+      margin: 1.2rem 0;
+    }
+    @media (max-width: 440px) {
+      article {
+        padding: 1rem;
+      }
+      .options button {
+        padding: 0.45rem;
+      }
+    }
+  </style>
+  <body>
+    <div id="brand">
+      BOARDWALK<b>BLITZ</b><small id="out"></small
+      ><small id="hoops">HOOPS <i></i><i></i><i></i></small>
+    </div>
+    <div id="clock">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+      >
+        <circle cx="12" cy="14" r="8.5" fill="none" />
+        <path d="M12 5V2m-4 0h8M12 14V8m6 0 3-3" /></svg
+      ><span id="time">1:00</span>
+      <div id="bar"></div>
+    </div>
+    <div id="right">
+      <div id="scorebox">
+        <span>SCORE</span><strong id="score">0</strong><span id="best"></span>
+      </div>
+      <button id="pause" aria-label="Pause">
+        <svg viewBox="0 0 16 19" fill="currentColor">
+          <path d="M1 1h5v17H1zm9 0h5v17h-5z" />
+        </svg>
+      </button>
+    </div>
+    <div id="guide">
+      <kbd>W A S D</kbd> Move <i></i
+      ><svg
+        viewBox="0 0 20 26"
+        stroke="currentColor"
+        stroke-width="2"
+        fill="none"
+      >
+        <rect x="2" y="1" width="16" height="24" rx="8" />
+        <path d="M2 11h16M10 1v10" />
+        <path d="M10 1Q2 1 2 11h8" fill="currentColor" /></svg
+      >Drag to look · Hold to aim · Click to throw
+    </div>
+    <div id="stick" hidden><div></div></div>
+    <div id="aim"></div>
+    <div id="popup" hidden></div>
+    <div id="streak" hidden></div>
+    <div id="veil" hidden>
+      <article id="menu">
+        <div id="record" hidden>PERSONAL BEST</div>
+        <h1></h1>
+        <p></p>
+        <div id="stats"></div>
+        <div id="sprint" hidden role="status"></div>
+        <form id="post" hidden>
+          <input
+            id="tag"
+            aria-label="Public three-character tag"
+            placeholder="AAA"
+            maxlength="3"
+            pattern="[a-zA-Z0-9]{3}"
+            required
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="submit">Post time publicly</button>
+        </form>
+        <button id="resume">RESUME</button>
+        <button id="restart">RESTART</button
+        ><button id="mode">FREE PLAY</button>
+        <div class="options">
+          <button id="times">Sprint times</button>
+          <button id="view" aria-pressed="false">Wide view</button>
+          <button id="sound" aria-pressed="false">Sound off</button>
+        </div>
+      </article>
+      <article id="leaders" hidden>
+        <small>BAY CITY · TOP 10</small>
+        <h2>THREE-HOOP SPRINT</h2>
+        <div id="personal"></div>
+        <ol id="top"></ol>
+        <div id="empty" role="status"></div>
+        <button id="back">BACK</button>
+      </article>
+    </div>
+    <div
+      id="loading"
+      style="
+        position: fixed;
+        inset: 0;
+        background: #171820;
+        color: #fff4de;
+        display: grid;
+        place-items: center;
+        font: 24px Barlow;
+      "
+    >
+      Loading Boardwalk Blitz…
+    </div>
+    <!--game-->
+  </body>
+</html>

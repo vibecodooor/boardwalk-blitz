@@ -1,0 +1,26 @@
+{
+  "name": "boardwalk-blitz",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "build:site": "node build.js && node build-site.js",
+    "test": "node worker-check.js && node crowd-check.js && node check.js && node mobile-check.js",
+    "test:route": "node route-check.js"
+  },
+  "dependencies": {
+    "@fontsource/anton": "6.0.1",
+    "@fontsource/barlow-condensed": "6.0.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "esbuild": "0.28.2",
+    "meshoptimizer": "1.3.0",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "sharp": "0.35.6"
+  }
+}
