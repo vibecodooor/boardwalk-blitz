@@ -4,12 +4,19 @@ import { gravity } from "./court.js";
 // Semi-implicit Euler integrates one small step ahead of the ideal parabola.
 const acceleration = gravity * 0.005;
 export function trajectory(origin, aim, hoop, npc) {
-  const end = hoop ? hoop.center.clone() : aim.clone();
+  const swimming = npc?.fall?.outcome === "water" && !hoop;
+  const end = hoop
+    ? hoop.center.clone()
+    : swimming
+      ? npc.head().clone()
+      : aim.clone();
   const range = Math.hypot(end.x - origin.x, end.z - origin.z);
   const flight = hoop
     ? Math.sqrt((range * 1.68 + 2 * (end.y - origin.y)) / gravity)
-    : Math.max(0.15, end.distanceTo(origin) / 25);
-  if (npc && !hoop) {
+    : swimming
+      ? Math.max(0.46, range / 16)
+      : Math.max(0.15, end.distanceTo(origin) / 25);
+  if (npc && !hoop && !swimming) {
     const head = npc.head(),
       high = end.y >= head.y - 0.135;
     const center = high ? head : npc.root.position;

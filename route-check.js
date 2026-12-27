@@ -64,9 +64,9 @@ try {
   const marks = () => page.locator("#hoops i.done").count();
   const score = async () => Number(await page.textContent("#score"));
   for (const [x, y, duration, n] of [
-    [509, 243, 0, 1],
-    [936, 241, 18, 2],
-    [510, 243, 20, 3],
+    [519, 198, 0, 1],
+    [916, 198, 18, 2],
+    [520, 199, 20, 3],
   ]) {
     if (duration) {
       await page.keyboard.down("w");
@@ -82,7 +82,7 @@ try {
   assert.match(await page.textContent("#popup"), /ALL THREE/);
   await advance(10);
   const prior = await score();
-  await page.mouse.click(510, 243);
+  await page.mouse.click(520, 199);
   await advance(6);
   assert.equal((await score()) - prior, 250, "Repeat rim paid another sweep");
   await page.clock.fastForward(61000);

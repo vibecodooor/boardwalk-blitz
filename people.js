@@ -5,14 +5,7 @@ import { group, mesh, paint, tau, oval, batch } from "./art.js";
 import { assets } from "./assets.js";
 import { accessory, pastime, knockedDown } from "./activities.js";
 
-const cast = [
-  "man-in-t-shirt",
-  "female-athlete",
-  "man",
-  "woman",
-  "man-base-character",
-  "woman-in-sweater",
-];
+import { cast } from "./cast.js";
 const contact = new T.MeshBasicMaterial({
   transparent: true,
   depthWrite: false,
@@ -25,13 +18,10 @@ const contact = new T.MeshBasicMaterial({
     c.fillRect(0, 0, 128, 128);
   }),
 });
-export function person(scene, id, activity) {
-  const hero = id === 0,
-    index = hero ? 0 : 1 + ((id - 1) % 5),
-    asset = assets[cast[index]];
-  // Measured distance per grounded walk cycle and sole clearance for each rig.
-  const stride = [1.4, 1.4, 1.48, 1.49, 1.43, 1.31][index],
-    sole = [0.035, 0.04, 0.022, 0.03, 0.044, 0.03][index];
+export function person(scene, id, activity, dye = 0) {
+  const hero = id === 0;
+  const [name, stride, sole] = cast[id];
+  const asset = assets[name];
   const root = group(scene),
     body = group(root, 0, 0.92, 0),
     model = clone(asset.scene);
@@ -47,8 +37,8 @@ export function person(scene, id, activity) {
     o.material = o.material.clone();
     o.material.envMapIntensity = 0.8;
     if (hero) shirtPrint(o.material);
-    characterLight(o, id);
-    const indices = assets[cast[index] + ".lod"];
+    characterLight(o, id, dye);
+    const indices = assets[name + ".lod"];
     if (indices) {
       const full = o.geometry;
       if (!asset.distant) {
@@ -58,7 +48,13 @@ export function person(scene, id, activity) {
         reduced.setIndex(indices);
         asset.distant = reduced;
       }
-      detail = (distance) => {
+      detail = (distance, clear = 1) => {
+        o.material.opacity = clear;
+        if (o.material.transparent !== clear < 1) {
+          o.material.transparent = clear < 1;
+          o.material.depthWrite = clear === 1;
+          o.material.needsUpdate = true;
+        }
         o.geometry = distance > 14 ? asset.distant : full;
         o.castShadow = distance < 24;
       };
@@ -175,6 +171,71 @@ export function person(scene, id, activity) {
   }
   const hand = hero ? group(root) : null;
   const bounce = hero ? dribble() : null;
+  // The hero mesh has one rigid hand bone. Orient its measured fingertip axis
+  // along the ball tangent, with the palm normal aimed into the leather.
+  const finger = new T.Vector3(-0.049, -0.192, 0.012).normalize();
+  const palm = new T.Vector3(1, -0.25, 0).projectOnPlane(finger).normalize();
+  const grip = new T.Quaternion();
+  const relaxed = new T.Quaternion();
+  function handFrame(tangent, normal) {
+    const across = new T.Vector3().crossVectors(tangent, normal).normalize();
+    return new T.Quaternion().setFromRotationMatrix(
+      new T.Matrix4().makeBasis(
+        tangent,
+        new T.Vector3().crossVectors(across, tangent),
+        across,
+      ),
+    );
+  }
+  if (hero) {
+    relaxed
+      .copy(
+        handFrame(
+          new T.Vector3(0.26, -0.96, 0.06).normalize(),
+          new T.Vector3(-1, 0, 0),
+        ),
+      )
+      .invert()
+      .multiply(joints.LeftHand.getWorldQuaternion(new T.Quaternion()));
+    grip
+      .copy(handFrame(finger, palm))
+      .invert()
+      .multiply(joints.RightHand.getWorldQuaternion(new T.Quaternion()));
+  }
+  function gripBall(amount, shot) {
+    const angle = -0.52 * (1 - amount) + shot * 0.42;
+    // Flex through the push, then roll the palm behind the ball to throw.
+    const follow =
+      amount * (1 - T.MathUtils.smoothstep(hand.position.y, 0.19, 0.83));
+    const roll =
+      1.36 * T.MathUtils.smoothstep(shot, 0, 0.81) -
+      1.98 * T.MathUtils.smoothstep(shot, 0.83, 1) -
+      0.56 * follow;
+    const normal = new T.Vector3(
+      Math.sin(angle) * Math.cos(roll),
+      -Math.cos(angle) * Math.cos(roll),
+      Math.sin(roll),
+    );
+    const tangent = new T.Vector3(
+      -Math.sin(angle) * Math.sin(roll),
+      Math.cos(angle) * Math.sin(roll),
+      Math.cos(roll),
+    );
+    const wrist = hand.position
+      .clone()
+      .addScaledVector(normal, -0.154)
+      .addScaledVector(tangent, -0.099);
+    // Below release height the hand slows into the return.
+    if (wrist.y < 0.984)
+      wrist.y = 0.984 - 0.149 * Math.tanh((0.984 - wrist.y) / 0.149);
+    limb("Right", true, wrist.toArray(), [-0.21, -1, -0.31]);
+    const q = handFrame(tangent, normal)
+      .multiply(grip)
+      .premultiply(root.quaternion);
+    joints.RightHand.quaternion.copy(
+      joints.RightHand.parent.getWorldQuaternion(inverse).invert().multiply(q),
+    );
+  }
   function pose(
     step,
     motion,
@@ -215,38 +276,67 @@ export function person(scene, id, activity) {
       );
     }
     if (hero) {
-      body.rotation.y = heading * motion + shot * 0.46 - 0.1;
-      body.position.y += 0.005 * Math.sin(time * 3) * (1 - motion);
-      if (motion) {
-        const spine = joints.Spine02;
-        const axis = direction
-          .set(0, 1, 0)
-          .applyQuaternion(spine.parent.getWorldQuaternion(inverse).invert());
-        spine.quaternion.premultiply(
-          turn.setFromAxisAngle(axis, -heading * motion * 0.67),
-        );
+      const idle = 1 - motion,
+        sway = Math.sin(time * 2.35);
+      const load = 0.5 + 0.5 * Math.sin(time * 3.1);
+      body.rotation.y = heading * motion + shot * 0.42 - idle * 0.23;
+      body.position.y -=
+        idle * (0.056 + 0.012 * load + 0.068 * Math.sin(shot * Math.PI));
+      body.position.z += idle * 0.064 * shot;
+      body.position.x -= idle * (0.032 + 0.021 * sway);
+      if (idle > 0) {
+        for (const [side, x, z] of [
+          ["Right", -0.228, -0.135],
+          ["Left", 0.193, 0.134],
+        ]) {
+          limb(side, false, [x, 0.144, z], [x * 0.75, 0, 1], idle);
+          point(side + "Foot", side + "ToeBase", x * 0.6, -0.72, 1, idle);
+        }
       }
-      if (motion) point("Head", "headfront", 0, 0, 1, 0.8);
-      point("LeftArm", "LeftForeArm", 0.14, -1, 0.1, 1 - motion * 0.9);
-      point("LeftForeArm", "LeftHand", 0.1, -0.97, 0.28, 1 - motion * 0.9);
-      point(
-        "RightArm",
-        "RightForeArm",
-        -0.62 + 0.42 * shot,
-        -0.88 + 1.12 * shot,
-        -0.47 + 1.53 * shot,
+      const spine = joints.Spine02;
+      const up = direction
+        .set(0, 1, 0)
+        .applyQuaternion(spine.parent.getWorldQuaternion(inverse).invert());
+      spine.quaternion.premultiply(
+        turn.setFromAxisAngle(up, -heading * motion * 0.67),
       );
-      point(
-        "RightForeArm",
-        "RightHand",
-        -0.17 + 0.35 * shot,
-        0.72 - 0.43 * shot,
-        1,
+      const across = direction
+        .set(1, 0, 0)
+        .applyQuaternion(root.quaternion)
+        .applyQuaternion(inverse);
+      spine.quaternion.premultiply(
+        turn.setFromAxisAngle(across, 0.16 + 0.034 * load - 0.09 * shot),
       );
-      joints.RightHand.getWorldPosition(hand.position);
-      root.worldToLocal(hand.position);
-      hand.position.add(new T.Vector3(-0.012, 0.081, 0.135));
-      bounce.pose(hand, limb);
+      point("Head", "headfront", 0, -0.045, 1, 0.83);
+      limb(
+        "Left",
+        true,
+        [
+          0.32 - 0.16 * shot,
+          0.924 + 0.035 * sway + 0.17 * shot,
+          0.238 + 0.12 * shot,
+        ],
+        [0.42, -1, -0.38],
+        1 - motion * 0.72,
+      );
+      const fingers = local("LeftHand").sub(local("LeftForeArm")).normalize();
+      const leftQ = handFrame(fingers, new T.Vector3(-1, 0, 0))
+        .multiply(relaxed)
+        .premultiply(root.quaternion);
+      joints.LeftHand.quaternion.slerp(
+        joints.LeftHand.parent
+          .getWorldQuaternion(inverse)
+          .invert()
+          .multiply(leftQ),
+        1 - 0.76 * motion,
+      );
+      hand.position.set(
+        -0.477 + 0.257 * shot,
+        1.055 + 0.023 * sway + 0.34 * shot,
+        0.202 + 0.416 * shot,
+      );
+      const dribbling = bounce.pose(hand);
+      gripBall(dribbling, shot);
     } else if (fall) {
       knockedDown(rig, fall);
       if (fall.age < 0.33) {
@@ -275,6 +365,7 @@ export function person(scene, id, activity) {
     return center;
   }
   return {
+    id,
     root,
     body,
     hand,
@@ -349,7 +440,7 @@ export function basketball() {
   return ball;
 }
 
-function characterLight(mesh, id) {
+function characterLight(mesh, id, dye) {
   const { geometry, material, skeleton } = mesh;
   if (!geometry.hasAttribute("cloth")) {
     const { skinIndex, skinWeight } = geometry.attributes;
@@ -369,7 +460,7 @@ function characterLight(mesh, id) {
   material.customProgramCacheKey = () => (id === 0 ? "printed" : "pedestrian");
   material.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer);
-    shader.uniforms.wardrobe = { value: id > 5 ? (id % 2 === 0 ? 1 : -1) : 0 };
+    shader.uniforms.wardrobe = { value: dye };
     shader.vertexShader =
       "attribute float cloth; varying float textile;\n" +
       shader.vertexShader.replace(

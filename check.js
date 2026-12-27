@@ -33,7 +33,7 @@ async function run(browser, mobile) {
   const now = new Date("2026-12-27T13:00:00Z");
   await page.clock.install({ time: now });
   await page.clock.pauseAt(new Date(now.getTime() + 20000));
-  await page.goto(pathToFileURL("dist/Boardwalk Blitz.html").href);
+  await page.goto(pathToFileURL("dist/Boardwalk Blitz.html").href + "?seed=73");
   const fonts = await page.evaluate(async () => {
     await document.fonts.ready;
     return Array.from(document.fonts)
@@ -52,12 +52,12 @@ async function run(browser, mobile) {
   assert.deepEqual(errors, []);
   await screenshot("start");
   await press(width / 2, height * 0.49);
-  await frames(5);
+  await frames(7);
   assert.equal(await score(), 100);
   await screenshot("hit");
   if (!mobile) {
-    await press(958, 409);
-    await frames(5);
+    await press(921, 353);
+    await frames(7);
     assert.equal(await score(), 300);
     assert.equal(await page.textContent("#streak"), "×2 COMBO");
     await page.keyboard.down("d");
@@ -101,8 +101,8 @@ async function run(browser, mobile) {
     for (let i = 0; i < 24; i++) await page.clock.fastForward(250);
   };
   if (!mobile) {
-    await press(666, 348);
-    await frames(5);
+    await press(667, 294);
+    await frames(7);
     console.log(
       "Head",
       await page.textContent("#popup"),
@@ -113,8 +113,8 @@ async function run(browser, mobile) {
     assert.equal(await page.textContent("#out"), "1 / 23 OUT");
     await screenshot("down");
     await restart();
-    await press(185, 423);
-    await frames(4);
+    await press(281, 393);
+    await frames(7);
     console.log(
       "Dock",
       await page.textContent("#popup"),
@@ -123,18 +123,32 @@ async function run(browser, mobile) {
     assert.match(await page.textContent("#popup"), /OVERBOARD/);
     await frames(7);
     await screenshot("splash");
+    await frames(10);
+    for (const [x, count] of [
+      [188, 1],
+      [143, 2],
+    ]) {
+      await press(x, 498);
+      await frames(8);
+      assert.match(
+        await page.textContent("#popup"),
+        new RegExp("DUNK ×" + count),
+      );
+      assert.equal(await page.textContent("#out"), "1 / 23 OUT");
+      await frames(12);
+    }
     await settle();
     assert.equal(await page.textContent("#out"), "1 / 23 OUT");
     await screenshot("floating");
     await restart();
-    await press(666, 401);
-    await frames(5);
+    await press(667, 356);
+    await frames(7);
     await settle();
     assert.equal(await page.textContent("#out"), "0 / 23 OUT");
     await screenshot("recovered");
     const before = await score();
-    await press(663, 398);
-    await frames(5);
+    await press(667, 356);
+    await frames(7);
     assert.ok(
       (await score()) > before,
       "Recovered player must be hittable again",
@@ -145,7 +159,7 @@ async function run(browser, mobile) {
     await page.mouse.move(543, 224);
     await page.mouse.down();
     await frames(4);
-    await page.mouse.move(509, 243);
+    await page.mouse.move(519, 198);
     await frames(1);
     await screenshot("arc");
     await page.mouse.up();
@@ -156,7 +170,7 @@ async function run(browser, mobile) {
     assert.equal(await page.locator("#hoops i.done").count(), 1);
     await restart();
   } else {
-    await press(64, 286);
+    await press(73, 248);
     await frames(16);
     assert.equal(
       await page.locator("#hoops i.done").count(),
@@ -175,7 +189,7 @@ async function run(browser, mobile) {
   await frames(1);
   assert.equal(await page.textContent("#time"), "∞");
   await press(width / 2, height * 0.49);
-  await frames(5);
+  await frames(7);
   assert.ok((await score()) > 0);
   await page.clock.fastForward(61000);
   assert.equal(await page.locator("#veil").isVisible(), false);

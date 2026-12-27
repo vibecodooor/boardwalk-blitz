@@ -11,9 +11,14 @@ export function accessory(root, activity) {
     tube(g, 0x2d2322, 0, 0.083, 0, 0.052, 0.057, 0.018, 20);
     tube(g, 0x372d29, 0, 0.096, 0, 0.044, 0.046, 0.009, 20);
   } else if (activity === "phone") {
-    box(g, 0x151925, 0, 0, 0, 0.082, 0.158, 0.014);
-    box(g, 0x98c6d9, 0, 0, -0.008, 0.076, 0.146, 0.002);
-    oval(g, 0x879497, 0.025, 0.054, 0.008, 0.012, 0.012, 0.003);
+    box(g, 0x23cac5, 0, 0, 0, 0.089, 0.17, 0.018);
+    box(g, 0x101725, 0, 0, -0.01, 0.082, 0.163, 0.004);
+    box(g, 0x162432, -0.019, 0.056, 0.011, 0.036, 0.041, 0.005);
+    for (const y of [0.046, 0.064])
+      oval(g, 0xb7e6f4, -0.019, y, 0.015, 0.0065, 0.0065, 0.003);
+    oval(g, 0xfef5c2, 0, -0.006, 0.01, 0.013, 0.013, 0.003);
+
+    box(g, 0x98c6d9, 0, 0, -0.014, 0.076, 0.146, 0.002);
   } else {
     for (const [color, y] of [
       [0xbd6534, 0.091],
@@ -198,7 +203,11 @@ const recovery = [
 export const recoveryTime = recovery.at(-1)[0];
 export function knockedDown(rig, fall) {
   const { body, limb, point, ground } = rig;
-  const age = fall.outcome === "recover" ? fall.age : Math.min(fall.age, 1.35);
+  const delay = ((fall.variation ?? 0.5) - 0.5) * 0.64;
+  const age =
+    fall.outcome === "recover"
+      ? fall.age - delay * smoothstep(fall.age, 1.1, 2.4)
+      : Math.min(fall.age, 1.35);
   const lift = smoothstep(age, 0, 0.69);
   const flinch = Math.sin(lift * Math.PI);
   const side = fall.twist;
@@ -208,13 +217,21 @@ export function knockedDown(rig, fall) {
   );
   const a = recovery[idx - 1],
     b = recovery[idx];
-  const k = smoothstep(age, a[0], b[0]);
-  const [, y, pitch, roll, front, back, hy, hz] = a.map((v, i) =>
-    lerp(v, b[i], k),
-  );
+  const k = T.MathUtils.clamp((age - a[0]) / (b[0] - a[0]), 0, 1);
+  // Continuous velocities between poses, with zero tangent at a planted contact.
+  const before = recovery[idx - 2] ?? a,
+    after = recovery[idx + 1] ?? b;
+  const [, y, pitch, roll, front, back, hy, hz] = a.map((u, i) => {
+    const v = b[i];
+    const m = (u - before[i]) * (v - u) > 0 ? (v - before[i]) * 0.5 : 0;
+    const n = (v - u) * (after[i] - v) > 0 ? (after[i] - u) * 0.5 : 0;
+    return (
+      lerp(u, v, k * k * (3 - 2 * k)) + k * (1 - k) * ((1 - k) * m - k * n)
+    );
+  });
   body.rotation.set(
     pitch * lift,
-    0,
+    side * 0.48 * Math.sin(Math.PI * smoothstep(age, 1.54, 4.22)),
     side * (roll * lift + 0.23 * flinch),
     "YXZ",
   );
@@ -222,6 +239,7 @@ export function knockedDown(rig, fall) {
     lerp(fall.fromY, y, lift) + flinch * (0.13 + 0.09 * fall.height);
   body.position.x =
     -side * 0.084 * Math.sin(smoothstep(age, 1.6, 4.52) * Math.PI);
+  body.position.z = 0.134 * Math.sin(Math.PI * smoothstep(age, 2.52, 4.95));
   ground.scale.set(
     1 + 0.28 * lift,
     1 + 1.76 * lift * (1 - smoothstep(age, 2, 4.5)),
@@ -253,17 +271,76 @@ export function knockedDown(rig, fall) {
       weight,
     );
     const spread = 0.615 - 0.35 * sit + 0.24 * flinch;
+    const push = smoothstep(age, 1.57, 2.35) * (1 - smoothstep(age, 3.8, 4.42));
     limb(
       prefix,
       true,
       [
-        s * spread,
-        hy + 0.54 * flinch + (brace ? 0 : 0.45 * sit * (1 - rise)),
-        hz + (brace ? 0 : 0.23 * sit),
+        s * lerp(spread, brace ? 0.313 : 0.16, push),
+        hy + 0.54 * flinch + (brace ? -0.04 * push : 0.47 * sit * (1 - rise)),
+        brace ? lerp(hz, 0.14, push) : hz + 0.24 * sit,
       ],
       [s * 0.64, -0.83, -0.52],
       weight,
     );
   }
-  point("Head", "headfront", 0, 1 - sit * 1.45, 0.18 + sit, weight * 0.58);
+  const tucked = Math.sin(Math.PI * smoothstep(age, 1.43, 4.97));
+  point(
+    "Head",
+    "headfront",
+    side * 0.38 * tucked,
+    1 - sit * 1.28 - 0.5 * tucked,
+    0.18 + sit,
+    weight * 0.77,
+  );
+  if (fall.outcome === "water") swim(rig, fall);
+}
+function swim({ body, limb, point }, fall) {
+  const { age, dip, tread, twist } = fall;
+  const reach = smoothstep(age, 0.09, 0.46) * (1 - smoothstep(age, 0.65, 1.25));
+  const stroke = age * 3.86;
+  body.rotation.x = lerp(
+    body.rotation.x,
+    -0.15 + 0.09 * Math.sin(stroke) + 0.46 * dip,
+    tread,
+  );
+  body.rotation.z += twist * (0.52 * reach + 0.12 * tread * Math.sin(stroke));
+  body.position.y = lerp(body.position.y, 0.92, tread);
+  for (const side of [-1, 1]) {
+    const prefix = side === 1 ? "Left" : "Right";
+    const wave = Math.sin(stroke + side * 1.5);
+    limb(
+      prefix,
+      true,
+      [side * 0.67, 0.85 + side * 0.36, -0.48],
+      [side, -1, 0],
+      reach,
+    );
+    limb(
+      prefix,
+      true,
+      [
+        side * (0.5 + 0.13 * wave),
+        1.39 + 0.083 * Math.cos(stroke) + 0.18 * dip,
+        0.23 - 0.21 * wave,
+      ],
+      [side, -1, -0.28],
+      tread,
+    );
+    limb(
+      prefix,
+      false,
+      [0.21 * side, 0.23 + 0.17 * wave, 0.22 + 0.2 * wave],
+      [side * 0.48, 0, 1],
+      tread,
+    );
+  }
+  point(
+    "Head",
+    "headfront",
+    0.32 * Math.sin(stroke * 0.59),
+    0.13 - 0.6 * dip,
+    1,
+    tread,
+  );
 }

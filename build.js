@@ -11,6 +11,7 @@ import {
 
 const bundle = await build({
   entryPoints: ["game.js"],
+  loader: { ".wav": "binary" },
   bundle: true,
   minify: true,
   write: false,

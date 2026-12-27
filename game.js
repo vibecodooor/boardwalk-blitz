@@ -4,7 +4,7 @@ import { marina } from "./marina.js";
 import { baskets } from "./hoops.js";
 import { gravity } from "./court.js";
 import { trajectory, shotPreview } from "./throws.js";
-import { populate, pedestrians, react } from "./crowd.js";
+import { populate, pedestrians, react, recast } from "./crowd.js";
 import { controls } from "./controls.js";
 import { dockEdge, seaLevel, inlet } from "./inlet.js";
 import { loadAssets } from "./assets.js";
@@ -14,6 +14,13 @@ import { basketball, person } from "./people.js";
 
 const $ = (id) => document.getElementById(id);
 const sound = effects();
+const seed = new URLSearchParams(location.search).get("seed");
+let shuffle = Math.random;
+if (seed !== null) {
+  let state = Number(seed) >>> 0;
+  shuffle = () =>
+    (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
 const stamps = [...$("hoops").children];
 let wide = false,
   pullBack = 0;
@@ -84,10 +91,12 @@ const keys = new Set(),
   aim = new T.Vector2();
 let trackShot = 0,
   tilt = 0,
+  overlook = 0,
   heading = 0,
   deadline,
   yaw = 0,
   pitch = -0.073,
+  windup = null,
   shotTime = 0,
   walkCycle = 0,
   gameTime = 0,
@@ -134,10 +143,10 @@ function follow() {
   camera.position
     .copy(p)
     .addScaledVector(side, Math.min(0.73, camera.aspect * 0.92))
-    .addScaledVector(forward, -1.89 - kick * 0.07 - pullBack * 2.7);
-  camera.position.y = 1.76 + kick * 0.05 + pullBack * 0.68;
+    .addScaledVector(forward, -3.05 - kick * 0.07 - pullBack * 1.65);
+  camera.position.y = 1.92 + 1.07 * overlook + kick * 0.05 + pullBack * 0.52;
   camera.rotation.set(
-    pitch - 0.122 * pullBack + tilt + kick * 0.009,
+    pitch - 0.067 - 0.124 * overlook - 0.055 * pullBack + tilt + kick * 0.009,
     yaw,
     0,
     "YXZ",
@@ -158,10 +167,11 @@ function reset() {
   player.root.position.set(-Math.min(0.73, camera.aspect * 0.92), 0, 1.3);
   for (const entry of [...balls, ...bits]) scene.remove(entry.obj);
   balls.length = bits.length = 0;
+  windup = null;
   shotTime = kick = gameTime = popupTime = walkCycle = 0;
-  trackShot = tilt = heading = 0;
+  trackShot = tilt = heading = overlook = 0;
   pullBack = Number(wide);
-  crowd.forEach((npc) => npc.reset());
+  recast(crowd, shuffle);
   $("veil").hidden = $("popup").hidden = $("streak").hidden = true;
   $("guide").style.opacity = 1;
   $("pause").disabled = false;
@@ -278,20 +288,34 @@ window.addEventListener("keyup", (e) => {
   keys.delete(e.code);
 });
 const ray = new T.Raycaster();
+function afloat(npc) {
+  return (
+    npc.fall?.outcome === "water" && npc.fall.tread > 0.9 && npc.fall.dip < 0.44
+  );
+}
 function target() {
   ray.setFromCamera(aim, camera);
   const { origin, direction } = ray.ray;
   let best = null,
     rank = Infinity;
   for (const npc of crowd) {
-    if (npc.fall) continue;
+    if (npc.fall) {
+      if (!afloat(npc)) continue;
+      const head = npc.head();
+      const miss = ray.ray.distanceToPoint(head);
+      if (miss < 0.48 + head.distanceTo(origin) * 0.015 && miss < rank) {
+        rank = miss;
+        best = npc;
+      }
+      continue;
+    }
     const p = npc.root.position;
     const depth = p.clone().sub(origin).dot(forward);
-    if (depth < 2.22) continue;
+    if (depth < 3.28) continue;
     const at = ray.ray.at(depth / direction.dot(forward), new T.Vector3());
     const dx = Math.abs(at.sub(p).dot(side)),
       dy = Math.abs(at.y - (npc.activity === "sit" ? 0.69 : 0.97));
-    const dist = dx + Math.max(0, dy - 0.8);
+    const dist = dx + Math.max(0, dy - 0.8) + 0.008 * depth;
     if (dist < 0.39 + depth * 0.009 && dist < rank) {
       rank = dist;
       best = npc;
@@ -302,7 +326,10 @@ function target() {
 function planShot(npc, hoop) {
   const origin = handBall.getWorldPosition(new T.Vector3());
   const depth = npc
-    ? npc.root.position.clone().sub(camera.position).dot(forward)
+    ? (afloat(npc) ? npc.head() : npc.root.position)
+        .clone()
+        .sub(camera.position)
+        .dot(forward)
     : 15;
   const end = ray.ray.at(
     depth / ray.ray.direction.dot(forward),
@@ -311,37 +338,54 @@ function planShot(npc, hoop) {
   return { origin, hoop, ...trajectory(origin, end, hoop, npc) };
 }
 function shoot() {
-  if (!player || shotTime > 0 || !$("veil").hidden) return;
+  if (!player || windup || shotTime > 0 || !$("veil").hidden) return;
   if (round.phase === "ready") {
     if (mode === "blitz") startSprint();
     deadline = performance.now() + round.remaining * 1000;
   }
   round.phase = "playing";
   round.throws++;
-  sound("throw");
+
   $("guide").style.opacity = 0;
   const npc = target();
+  windup = {
+    npc,
+    hoop: hoops.target(ray.ray, camera),
+    ray: ray.ray.clone(),
+    age: 0,
+    duration:
+      handBall.getWorldPosition(new T.Vector3()).y < 0.7 ? 0.175 : 0.112,
+  };
+  player.bounce.gather();
+  preview(null);
+}
+function release() {
+  const shotPlan = windup;
+  windup = null;
+  sound("throw");
   player.bounce.reset();
   player.pose(
     walkCycle,
     Math.min(1, velocity.length() * 1.7),
-    0,
+    0.83,
     null,
     gameTime,
     0,
     heading,
   );
+  ray.ray.copy(shotPlan.ray);
   const { origin, v, range, flight, hoop } = planShot(
-    npc,
-    hoops.target(ray.ray, camera),
+    shotPlan.npc,
+    shotPlan.hoop,
   );
   trackShot = hoop ? flight : 0;
   const obj = handBall.clone();
+  obj.scale.setScalar(1);
   obj.position.copy(origin);
   scene.add(obj);
   const shot = launch(hoop, player.root.position, origin, v);
   balls.push({ obj, v, range, shot, life: 3.1, bounces: 0, hits: 0, trail: 0 });
-  shotTime = 0.48;
+  shotTime = 0.38;
   handBall.visible = false;
   preview(null);
 }
@@ -367,6 +411,27 @@ function basket(hoop, ball) {
     sweep ? 1000 : 0,
   );
 }
+function grunt(n) {
+  const high = [1, 3, 5, 6, 11, 12].includes(n.id);
+  const variants = high ? [1, 2, 3] : [0, 3, 1];
+  n.voice = ((n.voice ?? Math.floor(Math.random() * 3)) + 1) % 3;
+  sound(
+    "grunt" + variants[n.voice],
+    1.53,
+    (high ? 1 : 0.75) * (0.93 + n.variation * 0.13),
+  );
+}
+function dunk(n, ball) {
+  n.fall.dunkAt = n.fall.age;
+  n.fall.dunks = (n.fall.dunks ?? 0) + 1;
+  water.splash(n.head(), true);
+  sound("impact", 0.77);
+  grunt(n);
+  ball.life = 0;
+  kick = 0.7;
+  round.hits++;
+  award(n.head(), "DUNK ×" + n.fall.dunks, 75);
+}
 function impact(npc, ball, headshot) {
   const { position: p } = npc.root;
   const direction = ball.v.clone().setY(0).normalize();
@@ -384,8 +449,9 @@ function impact(npc, ball, headshot) {
     twist: Math.sign(ball.v.x) || npc.dir,
     angle: npc.root.rotation.y,
   };
-  react(scene, npc, crowd);
+  react(scene, npc, crowd, sound);
   sound("impact");
+  grunt(npc);
   ball.hits++;
   ball.v.y = 4.2;
   ball.v.x = ball.v.x * 0.32 + 2.8 * npc.dir;
@@ -451,9 +517,15 @@ function projectiles(dt) {
       v.z *= 0.88;
       ball.bounces++;
     }
-    if (p.x < dockEdge && p.y < seaLevel + 0.05) {
-      water.splash(p, false);
-      ball.life = 0;
+    if (p.x < dockEdge) {
+      const swimmer = crowd.find(
+        (n) => afloat(n) && n.head().distanceToSquared(p) < 0.33 ** 2,
+      );
+      if (swimmer) dunk(swimmer, ball);
+      else if (p.y < seaLevel + 0.05) {
+        water.splash(p, false);
+        ball.life = 0;
+      }
     }
     for (const npc of crowd) {
       if (npc.fall || p.y > 1.97 || p.y < 0.22) continue;
@@ -512,10 +584,16 @@ function tick(dt, animate) {
   const targetHeading =
     distance > 0 ? Math.atan2(-velocity.x * reverse, Math.abs(velocity.y)) : 0;
   heading = T.MathUtils.damp(heading, targetHeading, 12, dt);
-  if (
+  if (windup) {
+    windup.age += dt;
+    player.bounce.gather(windup.age / windup.duration);
+    if (windup.age >= windup.duration) release();
+  } else if (
     player.bounce.tick(
       dt,
-      distance / dt > 0.2 && !shotTime && !input.preview,
+      !shotTime &&
+        !input.preview &&
+        (distance / dt > 0.2 || Math.sin(gameTime * 1.41) > -0.34),
       velocity.x,
     )
   )
@@ -524,7 +602,9 @@ function tick(dt, animate) {
     player.pose(
       walkCycle,
       Math.min(1, distance / dt / 1.6),
-      Math.sin(Math.PI * (shotTime / 0.48) ** 2),
+      windup
+        ? 0.83 * T.MathUtils.smoothstep(windup.age / windup.duration, 0, 1)
+        : Math.sin(2.16 * (shotTime / 0.38) ** 1.8),
       null,
       gameTime,
       0,
@@ -532,6 +612,10 @@ function tick(dt, animate) {
     );
 
   handBall.rotation.y = gameTime * 0.43;
+  handBall.rotation.x = gameTime * 1.65;
+  handBall.scale.setScalar(
+    shotTime > 0 ? 1 - T.MathUtils.smoothstep(shotTime, 0, 0.074) : 1,
+  );
   pedestrians(crowd, dt, animate, water, camera, forward, p);
   water.tick(gameTime, dt);
   hoops.tick(dt);
@@ -549,7 +633,28 @@ function tick(dt, animate) {
       0.49,
     );
   }
-  pullBack = T.MathUtils.damp(pullBack, Number(wide), 7, dt);
+  pullBack = T.MathUtils.damp(
+    pullBack,
+    wide ? 1 : velocity.length() * 0.28,
+    7,
+    dt,
+  );
+  // Ease above the lip of the pier while following a swimmer.
+  let lift = 0;
+  for (const n of crowd) {
+    if (n.fall?.outcome !== "water") continue;
+    const dx = n.root.position.x - p.x,
+      dz = n.root.position.z - p.z;
+    const range = Math.hypot(dx, dz);
+    const facing = (dx * forward.x + dz * forward.z) / Math.max(0.01, range);
+    lift = Math.max(
+      lift,
+      T.MathUtils.smoothstep(facing, 0.45, 0.83) *
+        (1 - T.MathUtils.smoothstep(range, 7, 13)) *
+        T.MathUtils.smoothstep(n.fall.age, 0.22, 0.93),
+    );
+  }
+  overlook = T.MathUtils.damp(overlook, trackShot ? 0 : lift, 5, dt);
   tilt = T.MathUtils.damp(tilt, desired, desired > tilt ? 18 : 9, dt);
   follow();
   if (gameTime - round.lastHit > 3) round.combo = 0;
@@ -598,7 +703,7 @@ async function start() {
     $("aim").classList.toggle("hot", Boolean(npc));
     $("aim").classList.toggle("locked", Boolean(hoop));
     preview(
-      !shotTime && !trackShot && (input.preview || hoop)
+      !windup && !shotTime && !trackShot && (input.preview || hoop)
         ? planShot(npc, hoop)
         : null,
       gameTime,

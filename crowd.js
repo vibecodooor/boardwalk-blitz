@@ -2,13 +2,13 @@ import * as T from "three";
 import { person } from "./people.js";
 import { dockEdge, seaLevel } from "./inlet.js";
 import { recoveryTime } from "./activities.js";
-import { tau } from "./art.js";
+import { tau, oval, group, batch } from "./art.js";
 
 const { clamp, lerp, smoothstep } = T.MathUtils;
 // Curves are closed so walkers can turn without snapping or respawning.
 const cast = [
   [1, "coffee", 0.08, -5.7, 0.32],
-  [2, "watch", -2.94, -2.56, -1.04],
+  [13, "watch", -2.94, -2.56, -1.04],
   [3, "phone", 2.72, -5, -0.58],
   [
     4,
@@ -42,9 +42,9 @@ const cast = [
       [1.68, -14],
     ],
   ],
-  [7, "sit", 5.55, -4.88, -Math.PI / 2],
+  [16, "sit", 5.55, -4.88, -Math.PI / 2],
   [
-    8,
+    14,
     "walk",
     -0.5,
     -13,
@@ -60,7 +60,7 @@ const cast = [
   ],
   [10, "watch", -2.86, -14, -1.6],
   [
-    6,
+    12,
     "walk",
     3.86,
     -1,
@@ -73,11 +73,11 @@ const cast = [
       [3.1, 1],
     ],
   ],
-  [3, "sit", 5.56, -15.36, -Math.PI / 2],
-  [2, "coffee", 2.88, -17, -1.25],
-  [1, "watch", 1.82, -16.9, 1.49],
+  [11, "sit", 5.56, -15.36, -Math.PI / 2],
+  [7, "coffee", 2.88, -17, -1.25],
+  [6, "watch", 1.82, -16.9, 1.49],
   [
-    9,
+    1,
     "skate",
     0.3,
     -24,
@@ -93,7 +93,7 @@ const cast = [
     ],
   ],
   [
-    5,
+    8,
     "walk",
     3.75,
     -22,
@@ -107,11 +107,11 @@ const cast = [
       [3, -19],
     ],
   ],
-  [7, "sit", 5.52, -25, -Math.PI / 2],
-  [8, "coffee", -2.73, -26, -0.96],
-  [10, "phone", 3.12, -29, -0.62],
+  [15, "sit", 5.52, -25, -Math.PI / 2],
+  [2, "coffee", -2.73, -26, -0.96],
+  [9, "phone", 3.12, -29, -0.62],
   [
-    2,
+    3,
     "walk",
     -1.27,
     -35,
@@ -125,10 +125,10 @@ const cast = [
       [-1.48, -41],
     ],
   ],
-  [6, "sit", 5.56, -35.28, -Math.PI / 2],
-  [3, "watch", -2.7, -37, -1.47],
+  [5, "sit", 5.56, -35.28, -Math.PI / 2],
+  [12, "watch", -2.7, -37, -1.47],
   [
-    5,
+    14,
     "walk",
     2.2,
     -40,
@@ -141,9 +141,9 @@ const cast = [
       [2, -43],
     ],
   ],
-  [7, "phone", -2.66, 4, -0.56],
+  [2, "phone", -2.66, 4, -0.56],
   [
-    8,
+    7,
     "walk",
     2.37,
     6,
@@ -166,12 +166,26 @@ function route(x, z, points) {
   return path;
 }
 export function populate(scene) {
+  const used = new Set();
   return cast.map(([id, activity, x, z, yaw, speed = 0, points], i) => {
-    const actor = person(scene, id, activity);
-    const path = points ? route(x, z, points) : null;
+    const repeat = used.has(id);
+    const actor = person(scene, id, activity, repeat ? (i % 2 ? -1 : 1) : 0);
+    used.add(id);
+    if (repeat) actor.root.scale.set(i % 2 ? 1.095 : 0.94, 0.975, 1);
+    const spill = activity === "coffee" ? coffeeSpill(scene) : null;
+    const slot = {
+      x,
+      z,
+      yaw,
+      speed,
+      path: points ? route(x, z, points) : null,
+      activity,
+    };
     const velocity = new T.Vector3(),
       offset = new T.Vector3();
-    const reset = () => {
+    const reset = (position = slot, random = null) => {
+      const { x, z, yaw, speed, path } = position;
+      spill?.reset();
       actor.root.position.set(x, 0, z);
       actor.root.rotation.y = yaw;
       actor.ground.visible = actor.root.visible = true;
@@ -187,26 +201,58 @@ export function populate(scene) {
       npc.slide.setScalar(0);
       Object.assign(npc, {
         path,
-        speed,
+        speed: random ? speed * (0.88 + 0.23 * random()) : speed,
         activity,
         fall: null,
-        step: i * 1.93,
-        clock: i * 3.13,
-        travel: 0,
+        step: random ? random() * tau : i * 1.93,
+        clock: random ? random() * 6.5 : i * 3.13,
+        travel: random && path ? random() * path.getLength() * 0.45 : 0,
         attention: 0,
         alarm: null,
         startle: 0,
         concern: 0,
-        variation: (i * 0.618034) % 1,
+        variation: random ? random() : (i * 0.618034) % 1,
         drop: null,
+        strokeAt: 0,
         dir: i % 2 ? -1 : 1,
         blend: 1,
       });
+      if (random && path) {
+        for (let k = 0; k < 8; k++) {
+          const start = path.getPointAt(npc.travel / path.getLength());
+          if (start.z < -3.2 || start.x > 1.68 || start.x < -2.17) break;
+          npc.travel = (npc.travel + 2.17) % path.getLength();
+        }
+      }
       advance(npc, 0, true);
     };
-    const npc = { ...actor, velocity, offset, slide: new T.Vector3(), reset };
+    const npc = {
+      ...actor,
+      slot,
+      spill,
+      velocity,
+      offset,
+      slide: new T.Vector3(),
+      reset,
+    };
     return npc;
   });
+}
+export function recast(crowd, random = Math.random) {
+  const jobs = new Map();
+  for (const n of crowd) {
+    const job = n.slot.activity;
+    if (!jobs.has(job)) jobs.set(job, []);
+    jobs.get(job).push(n);
+  }
+  for (const actors of jobs.values()) {
+    const slots = actors.map((n) => n.slot);
+    for (let i = slots.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [slots[i], slots[j]] = [slots[j], slots[i]];
+    }
+    actors.forEach((n, i) => n.reset(slots[i], random));
+  }
 }
 // Bias paths sideways before reaching a person, then ease back into the lane.
 const tangent = new T.Vector3(),
@@ -238,7 +284,7 @@ function steer(n, dt, crowd, player) {
   const dx = player.x - base.x,
     dz = player.z - base.z;
   const across = dx * normal.x + dz * normal.z;
-  const space = 1 - smoothstep(Math.hypot(dx, dz), 0.38, 1.94);
+  const space = 1.37 * (1 - smoothstep(Math.hypot(dx, dz), 0.57, 2.8));
   if (space > Math.abs(shift)) shift = (across > 0 ? -1 : 1) * space;
   const desired = normal
     .multiplyScalar(shift)
@@ -356,7 +402,7 @@ function advance(n, dt, animate, crowd, player) {
     const diff = yaw - root.rotation.y;
     root.rotation.y +=
       Math.atan2(Math.sin(diff), Math.cos(diff)) *
-      (dt ? 1 - Math.exp(-dt * 12) : 1);
+      (dt ? 1 - Math.exp(-dt * (3 + 9 * n.blend)) : 1);
     n.step += (velocity.length() * dt * tau) / n.stride;
   }
 
@@ -372,45 +418,143 @@ function advance(n, dt, animate, crowd, player) {
       n,
     );
 }
-export function react(scene, npc, crowd) {
+function coffeeSpill(scene) {
+  const stain = group(scene);
+  for (let i = 0; i < 29; i++) {
+    const r = i === 0 ? 1 : 0.11 + 0.43 * (1 - i / 29);
+    const d = i === 0 ? 0 : 0.65 + 0.021 * i;
+    oval(
+      stain,
+      0x88451c,
+      d * Math.sin(i * 2.4),
+      0,
+      d * Math.cos(i * 2.4),
+      r,
+      0.0015,
+      r * 0.84,
+    );
+  }
+  batch(stain);
+  stain.children[0].material.transparent = true;
+  stain.children[0].material.opacity = 0.76;
+  stain.children[0].material.depthWrite = false;
+  stain.castShadow = false;
+  const drops = Array.from({ length: 18 }, () =>
+    oval(scene, 0x984918, 0, 0, 0, 0.018, 0.036, 0.018),
+  );
+  return {
+    reset() {
+      stain.visible = false;
+      for (const drop of drops) drop.visible = false;
+    },
+    tick(t, start, v) {
+      for (const [i, d] of drops.entries()) {
+        const a = t - i * 0.006;
+        const y = start.y + a * (0.52 + i * 0.134) - 5 * a * a;
+        d.visible = a >= 0 && y > 0.022;
+        if (!d.visible) continue;
+        d.position.set(
+          start.x + (v.x + Math.sin(i * 2.4) * 0.68) * a,
+          y,
+          start.z + (v.z + 0.44 * Math.cos(i * 2.4)) * a,
+        );
+        d.rotation.z = i + a * 5;
+      }
+      const amount = smoothstep(t, 0.54, 1.08);
+      stain.position.copy(start).addScaledVector(v, 0.56);
+      stain.position.y = 0.008;
+      stain.scale.set(0.213 * amount, 1, 0.141 * amount);
+      stain.visible = amount > 0 && stain.position.x > dockEdge + 0.2;
+    },
+  };
+}
+export function react(scene, npc, crowd, sound = () => {}) {
   const f = npc.fall;
   f.fromY = npc.body.position.y;
+  f.variation = npc.variation;
   npc.snapshot();
   npc.alarm = null;
   npc.startle = npc.concern = npc.attention = 0;
   ripple(npc, crowd);
   if (npc.prop?.parent === npc.root) {
     scene.attach(npc.prop);
+    const board = npc.activity === "skate";
+    const speed = board ? 1.52 : 1.04 + npc.variation * 0.75;
+    const v = npc.velocity
+      .clone()
+      .multiplyScalar(0.69)
+      .addScaledVector(f.direction, speed);
+    v.x += f.twist * (0.76 + npc.variation);
+    if (npc.activity === "phone") {
+      v.x -= f.twist * 3.48;
+      v.z += 1.36;
+    }
     npc.drop = {
       start: npc.prop.position.clone(),
-      v: npc.velocity
-        .clone()
-        .multiplyScalar(0.82)
-        .addScaledVector(f.direction, 0.92),
+      v,
       pitch: npc.prop.rotation.x,
+      vy: board
+        ? 0.68
+        : npc.activity === "phone"
+          ? 3.29
+          : 1.87 + npc.variation * 0.99,
+      sound,
     };
   }
 }
-function dropped(n, t) {
+function dropped(n, dt, water) {
   if (!n.drop) return;
-  const obj = n.prop,
-    { start, v, pitch } = n.drop;
-  const board = n.activity === "skate";
-  obj.position.copy(start).addScaledVector(v, (1 - Math.exp(-t * 1.5)) / 1.5);
-  if (obj.position.x < dockEdge) obj.position.y = start.y - 5 * t * t;
-  else if (!board) {
-    const floor = n.activity === "coffee" ? 0.054 : 0.012;
-    obj.position.y = Math.max(floor, start.y + t * 0.87 - 5 * t * t);
-    obj.rotation.x = lerp(pitch, -Math.PI / 2, smoothstep(t, 0, 0.64));
+  const t = n.fall.age,
+    obj = n.prop,
+    p = obj.position,
+    drop = n.drop;
+  const { start, v, pitch } = drop;
+  const board = n.activity === "skate",
+    cup = n.activity === "coffee";
+  n.spill?.tick(t, start, v);
+  const floor = board ? 0 : cup ? 0.054 : 0.012;
+  const spin = n.fall.twist;
+  drop.vy -= 9.81 * dt;
+  p.addScaledVector(v, dt);
+  p.y += drop.vy * dt;
+  if (p.x < dockEdge) {
+    if (p.y < seaLevel) {
+      water.splash(p, false);
+      obj.visible = false;
+      n.drop = null;
+      n.spill?.reset();
+    }
+    return;
   }
-  if (t > 1.3) n.drop = null;
+  if (p.y <= floor) {
+    p.y = floor;
+    if (drop.vy < -0.95) {
+      drop.sound(
+        board ? "board" : cup ? "cup" : "phone",
+        Math.min(0.94, -drop.vy * 0.14),
+      );
+      drop.vy *= -0.29;
+    } else drop.vy = 0;
+    v.multiplyScalar(Math.exp(-dt * (board ? 1.8 : 6.8)));
+  }
+  const k = smoothstep(t, 0, board ? 0.51 : cup ? 0.79 : 0.961);
+  obj.rotation.x =
+    lerp(pitch, board ? 0 : cup ? Math.PI / 2 : -Math.PI / 2, k) +
+    Math.sin(k * Math.PI) * (board ? 0.17 : 0.61);
+  obj.rotation.y += spin * dt * (board ? 1.7 : 4.7) * (1 - k);
+  obj.rotation.z =
+    (board ? 0.18 : Math.PI * 2) *
+    spin *
+    Math.sin((k * Math.PI) / 2) *
+    (board ? 1 - k : 1);
+  if (t > 2.65) n.drop = null;
 }
 function fallen(n, dt, animate, water) {
   const f = n.fall,
     p = n.root.position;
-  if (f.outcome === "down" && f.age > 1.42) return;
+  if (f.outcome === "down" && f.age > 1.42 && !n.drop) return;
   f.age += dt;
-  dropped(n, f.age);
+  dropped(n, dt, water);
   const t = Math.min(1, f.age / 0.78),
     progress = t * (2 - t);
   p.copy(f.start).addScaledVector(f.direction, f.travel * progress);
@@ -425,23 +569,48 @@ function fallen(n, dt, animate, water) {
     Math.atan2(Math.sin(diff), Math.cos(diff)) * smoothstep(t, 0, 0.88) +
     f.twist * 0.24 * Math.sin(t * Math.PI);
   if (f.outcome === "water") {
-    p.x = Math.min(p.x, lerp(f.start.x, dockEdge - 1.08, progress));
+    const age = f.age;
+    p.x = Math.min(p.x, lerp(f.start.x, dockEdge - 1.18, progress));
     n.ground.visible = p.x >= dockEdge;
-    const plunge = Math.max(0, f.age - 0.54);
-    if (plunge >= 0.21 && plunge - dt < 0.21) water.splash(p, true);
-    const drift = Math.max(0, plunge - 0.25);
+    const entry = Math.max(0, age - 0.31);
+    const contact = 0.635;
+    if (age >= contact && age - dt < contact) water.splash(p, true);
+    const time = Math.max(0, age - contact);
+    const dipAge = age - (f.dunkAt ?? -10);
+    f.dip = smoothstep(dipAge, 0, 0.24) * (1 - smoothstep(dipAge, 0.32, 1.08));
+    f.tread = smoothstep(time, 0.12, 0.98);
+    const bob = Math.sin(time * 4.6 + n.variation * 5);
+    const rise = Math.exp(-time * 2.7) * Math.sin(time * 7.9);
+    const pelvis = seaLevel - 0.91 - 1.11 * rise;
+    const strokes = Math.sin(time * 3.86);
     p.y =
-      Math.max(seaLevel - 0.21, -11.5 * plunge * plunge) +
-      Math.sin(drift * 4) * 0.042;
-    p.x -= Math.min(1.7, drift * 0.22);
+      lerp(
+        -Math.min(1.95, 5.7 * entry * entry),
+        pelvis,
+        smoothstep(time, 0, 0.27),
+      ) +
+      f.tread * (0.042 * bob - 0.72 * f.dip - 0.318);
+    p.x -= Math.min(0.98, time * 0.14) + 0.08 * strokes;
+    p.z += 0.14 * Math.sin(time * 1.65);
+    const toward = Math.PI * 0.38;
+    n.root.rotation.y +=
+      f.tread * (wrap(toward - n.root.rotation.y) + strokes * 0.09);
+    if (f.tread === 1 && water.wake && (n.strokeAt ?? 0) < age) {
+      water.wake(p, 0.48);
+      n.strokeAt = age + 0.72;
+    }
   } else p.x = Math.max(dockEdge + 0.22, p.x);
   if (animate) n.pose(0, 0, 0, f);
-  if (f.outcome !== "recover" || f.age < recoveryTime) return;
+  if (
+    f.outcome !== "recover" ||
+    f.age < recoveryTime + (f.variation - 0.5) * 0.64
+  )
+    return;
   // Leave the dropped item where it landed and walk away from the impact.
   n.fall = null;
   n.ground.scale.set(1, 1, 1);
   n.activity = "walk";
-  n.speed = 1.19;
+  n.speed = 1.04 + n.variation * 0.46;
   n.blend = n.travel = 0;
   n.offset.setScalar(0);
   n.slide.setScalar(0);
@@ -469,8 +638,19 @@ export function pedestrians(
     const depth =
       (pos.x - camera.position.x) * forward.x +
       (pos.z - camera.position.z) * forward.z;
-    n.root.visible = depth > -4 && depth < 52;
-    if (animate) n.detail(camera.position.distanceTo(pos));
+    const toPlayer = previous.subVectors(pos, player);
+    const behind = toPlayer.dot(forward);
+    const across = Math.abs(toPlayer.x * forward.z - toPlayer.z * forward.x);
+    // Hide only people between the lens and the player. Keep passersby at
+    // the sides opaque as they walk past the shoulder camera.
+    const clear = n.fall
+      ? 1
+      : Math.max(
+          smoothstep(behind, -0.35, 0.21),
+          smoothstep(across, 0.3, 0.62),
+        );
+    n.root.visible = depth > 0.18 && depth < 52 && clear > 0;
+    if (animate) n.detail(camera.position.distanceTo(pos), clear);
     const sample = animate && (n.root.visible || n.fall);
     if (n.fall) fallen(n, dt, sample, water);
     else advance(n, dt, sample, crowd, player);

@@ -26,7 +26,9 @@ await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ "meshopt.encoder": MeshoptEncoder });
+import { cast } from "./cast.js";
 const models = {
+  ...Object.fromEntries(cast.slice(6).map(([name]) => [name, [0.062, 768]])),
   "man-in-t-shirt": [0.26, 2048],
   "female-athlete": [0.085, 1024],
   woman: [0.08, 1024],

@@ -13,19 +13,27 @@ globalThis.document = {
   createElement: () => ({
     getContext: () => ({
       createRadialGradient: () => ({ addColorStop() {} }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      save() {},
+      restore() {},
+      translate() {},
+      scale() {},
+      rotate() {},
+      fillText() {},
+      beginPath() {},
+      arc() {},
+      fill() {},
+      moveTo() {},
+      lineTo() {},
+      quadraticCurveTo() {},
       fillRect() {},
     }),
   }),
 };
-const { populate, react, pedestrians } = await import("./crowd.js");
+const { populate, react, pedestrians, recast } = await import("./crowd.js");
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-for (const name of [
-  "female-athlete",
-  "man",
-  "man-base-character",
-  "woman",
-  "woman-in-sweater",
-]) {
+import { cast } from "./cast.js";
+for (const [name] of cast) {
   const data = readFileSync("assets/" + name + ".glb");
   assets[name] = await loader.parseAsync(new Uint8Array(data).buffer, "");
 }
@@ -119,6 +127,27 @@ assert.equal(skater.fall.outcome, "down");
 assert.ok(skater.head().y < 0.38);
 assert.equal(splashes, 1);
 assert.ok(watch.root.position.x < dockEdge && watch.root.position.y < seaLevel);
+for (let count = 0; count < 2; count++) {
+  assert.ok(watch.head().y > seaLevel + 0.12, "Swimmer failed to surface");
+  watch.fall.dunkAt = watch.fall.age;
+  for (let i = 0; i < 6; i++) step();
+  assert.ok(watch.head().y < seaLevel - 0.12, "Head remained above water");
+  for (let i = 0; i < 22; i++) step();
+}
+assert.ok(watch.head().y > seaLevel + 0.12);
+assert.equal(new Set(crowd.map((n) => n.id)).size, 16);
+recast(crowd, () => 0.13);
+const lineup = crowd.map((n) => n.root.position.toArray());
+recast(crowd, () => 0.77);
+assert.notDeepEqual(
+  lineup,
+  crowd.map((n) => n.root.position.toArray()),
+);
+recast(crowd, () => 0.13);
+assert.deepEqual(
+  lineup,
+  crowd.map((n) => n.root.position.toArray()),
+);
 reset();
 assert.equal(coffee.prop.parent, coffee.root);
 assert.equal(coffee.activity, "coffee");
@@ -188,3 +217,25 @@ ball.position.y = 1.13;
 bounce.pose(ball, () => {});
 assert.equal(ball.position.y, 1.13, "Dribble never returned to carry");
 console.log("Witness reaction, seated landing and dribble passed");
+
+// Sample the posed skeleton, including the time the ball is in free flight.
+const { person } = await import("./people.js");
+const hero = person(scene, 0);
+const wrist = hero.root.getObjectByName("RightHand"),
+  previousWrist = new T.Vector3();
+let bottom = Infinity,
+  top = -Infinity;
+for (let i = 0; i < 180; i++) {
+  hero.bounce.tick(1 / 120, true, 0);
+  hero.pose(i * 0.05, 1, 0, null, i / 120);
+  wrist.getWorldPosition(world);
+  if (i > 30) {
+    bottom = Math.min(bottom, world.y);
+    top = Math.max(top, world.y);
+    assert.ok(world.distanceTo(previousWrist) < 0.055, "Dribble wrist snapped");
+    assert.ok(world.distanceTo(hero.hand.position) > 0.13, "Wrist inside ball");
+  }
+  previousWrist.copy(world);
+}
+assert.ok(top - bottom > 0.14, "Wrist froze between bounces");
+console.log("Dribble hand path passed");

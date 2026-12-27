@@ -32,17 +32,16 @@ export function dribble() {
     state.t = !moving && next >= catchAt ? apex : next % cycle;
     return bounced;
   }
-  function pose(hand, limb) {
-    if (!state.mix) return;
+  function pose(hand) {
+    if (!state.mix) return 0;
     const { t, side } = state;
     const w = smoothstep(state.mix, 0, 1);
-    let y, wrist;
+    let y;
     if (t < contact) {
       const f = t / contact;
       y =
         release +
         contact * (caught * f * (1 - f) ** 2 + push * f * f * (1 - f));
-      wrist = y + floor + 0.027;
     } else {
       const f = t - contact,
         u = f - down;
@@ -50,16 +49,16 @@ export function dribble() {
         u < 0
           ? release - push * f - 0.5 * g * f * f
           : floor + rebound * u - 0.5 * g * u * u;
-      wrist =
-        release +
-        floor +
-        0.027 +
-        0.055 * Math.sin((Math.PI * f) / (down + up)) ** 2;
     }
-    const x = -0.396 - 0.054 * side,
+    const x = -0.415 - 0.054 * side,
       z = 0.343 - 0.076 * side;
     hand.position.lerp({ x, y, z }, w);
-    limb("Right", true, [x, wrist, z - 0.081], [-0.65, -1, -0.28], w);
+    return w;
   }
-  return { reset, tick, pose };
+  let startMix = 0;
+  function gather(progress = 0) {
+    if (!progress) startMix = state.mix;
+    state.mix = startMix * (1 - smoothstep(progress, 0, 0.92));
+  }
+  return { reset, tick, pose, gather };
 }

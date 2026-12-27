@@ -1,5 +1,5 @@
 import * as T from "three";
-import { group, mesh, oval, box, rod, paint, batch, tau } from "./art.js";
+import { group, mesh, oval, box, rod, tube, paint, batch, tau } from "./art.js";
 import { seaLevel } from "./inlet.js";
 
 const sunward = new T.Vector3(-0.05, 0.144, -1).normalize();
@@ -165,25 +165,95 @@ function launch(scene) {
   const navy = 0x183342,
     white = 0xf7e5ce,
     edge = 0xc47144;
-  oval(boat, navy, 0, 0.14, 0, 0.93, 0.49, 2.78);
-  oval(boat, white, 0, 0.31, 0, 0.956, 0.39, 2.86);
-  oval(boat, edge, 0, 0.51, 0, 0.91, 0.23, 2.66);
-  oval(boat, white, 0, 0.54, 0, 0.88, 0.25, 2.57);
-  box(boat, white, 0, 0.84, 0.18, 1.36, 0.41, 2.28);
-  box(boat, navy, 0, 1.19, 0.16, 1.27, 0.39, 1.99);
-  box(boat, white, 0, 1.43, 0.13, 1.54, 0.12, 2.23);
-  rod(boat, white, [0, 1.45, 0.08], [0, 2.06, -0.07], 0.029);
-  box(boat, 0xda4838, 0, 1.95, -0.31, 0.026, 0.23, 0.49);
+  // Hull sections run from the square transom to the raised bow.
+  const stations = [
+    [-2.64, 0.84, 0.56],
+    [-1.96, 0.97, 0.59],
+    [-0.6, 1.04, 0.61],
+    [0.64, 1, 0.65],
+    [1.68, 0.78, 0.72],
+    [2.43, 0.41, 0.83],
+    [2.87, 0.025, 0.89],
+  ];
+  const section = (z, r, y, side) => [
+    [0, -0.39, z],
+    [side * r * 0.8, -0.012, z],
+    [side * r * 0.96, y - 0.23, z],
+    [side * r, y - 0.13, z],
+    [side * r, y - 0.068, z],
+    [side * r, y, z],
+    [0, y, z],
+  ];
+  for (const side of [-1, 1]) {
+    let prev = null;
+    for (const [z, r, y] of stations) {
+      const cross = section(z, r, y, side);
+      if (prev) {
+        for (let i = 0; i < 6; i++) {
+          const corners = [prev[i], cross[i], cross[i + 1], prev[i + 1]];
+          const geom = new T.BufferGeometry();
+          geom.setAttribute(
+            "position",
+            new T.Float32BufferAttribute(corners.flat(), 3),
+          );
+          geom.setIndex(side < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
+          geom.computeVertexNormals();
+          mesh(boat, geom, [navy, white, navy, edge, white, white][i], 0, 0, 0);
+        }
+      }
+      prev = cross;
+    }
+  }
+  box(boat, white, 0, 0.26, -2.62, 1.68, 0.61, 0.09);
+  for (const x of [-0.42, 0.42]) {
+    box(boat, navy, x, 0.27, -2.85, 0.43, 0.89, 0.53);
+    oval(boat, navy, x, 0.71, -2.85, 0.224, 0.16, 0.28);
+    box(boat, white, x, 0.58, -3.12, 0.34, 0.058, 0.02);
+  }
+  box(boat, white, 0, 0.83, 0.08, 1.48, 0.5, 2.1);
+  box(boat, navy, 0, 1.34, 0.1, 1.4, 0.63, 1.78);
+  box(boat, white, 0, 1.7, -0.02, 1.67, 0.12, 2.48);
+  box(boat, navy, 0, 1.77, -0.02, 1.62, 0.038, 2.42);
+  box(boat, 0x325767, 0, 1.34, 1.086, 1.4, 0.67, 0.06).rotation.x = -0.31;
+  rod(boat, white, [0, 1.04, 1.21], [0, 1.7, 0.99], 0.025);
+  rod(boat, white, [0, 1.75, 0], [0, 2.52, -0.25], 0.024);
+  box(boat, 0xda4838, 0, 2.34, -0.42, 0.018, 0.2, 0.44);
+  tube(boat, white, 0, 1.92, 0.31, 0.2, 0.21, 0.115, 16);
   for (const s of [-1, 1]) {
-    for (const z of [-0.8, 0.34, 1.18])
+    for (const z of [-0.8, 0.12, 1.21]) {
+      rod(boat, white, [s * 0.708, 1, z], [s * 0.708, 1.7, z - 0.22], 0.038);
+    }
+    for (const z of [-2.31, -1.62, -1.04, 1.16, 1.8, 2.42]) {
+      const x =
+        s * (Math.abs(z) < 1.76 || z < 0 ? 0.872 : z < 2 ? 0.692 : 0.34);
+      rod(boat, white, [x, 0.61, z], [x, 0.96 + 0.052 * z, z], 0.017);
+    }
+    for (const [x, z, x2, z2] of [
+      [0.872, -2.31, 0.872, -1.04],
+      [0.872, 1.16, 0.692, 1.8],
+      [0.692, 1.8, 0.34, 2.42],
+      [0.34, 2.42, 0, 2.7],
+    ])
       rod(
         boat,
         white,
-        [s * 0.638, 0.94, z],
-        [s * 0.638, 1.43, z - 0.13],
-        0.033,
+        [s * x, 0.96 + 0.052 * z, z],
+        [s * x2, 0.96 + 0.052 * z2, z2],
+        0.019,
       );
-    rod(boat, navy, [s * 0.78, 0.69, 0.76], [s * 0.56, 0.86, 2.13], 0.026);
+    for (const z of [-1.6, -0.38, 0.67])
+      oval(boat, navy, s * 0.984, 0.36, z, 0.052, 0.075, 0.18);
+    rod(boat, navy, [s * 0.58, 1.72, -0.6], [s * 0.68, 2.7, -1.01], 0.012);
+    oval(
+      boat,
+      s === 1 ? 0x49ffce : 0xff5436,
+      s * 0.806,
+      1.8,
+      0.73,
+      0.067,
+      0.046,
+      0.09,
+    );
   }
   batch(boat);
   const wake = group(boat);
@@ -206,15 +276,15 @@ function launch(scene) {
   wake.children[0].material.opacity = 0.55;
   wake.children[0].castShadow = false;
   return (t) => {
-    const a = 0.1 * t + 0.69;
+    const a = 0.1 * t + 1.57;
     boat.position.set(
-      -8.57 + 2.18 * Math.sin(a),
+      -8.84 + 1.52 * Math.sin(a),
       seaLevel + 0.035 * Math.sin(t * 2.4),
       -16 + 17 * Math.cos(a),
     );
     boat.rotation.set(
       0.033 * Math.sin(t * 2.4),
-      Math.atan2(2.18 * Math.cos(a), -17 * Math.sin(a)),
+      Math.atan2(1.52 * Math.cos(a), -17 * Math.sin(a)),
       0.029 * Math.sin(t),
       "YXZ",
     );

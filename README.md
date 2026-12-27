@@ -1,12 +1,18 @@
 [![Boardwalk Blitz, a sunset basketball game in Bay City](media/boardwalk.jpg)](https://boardwalk-blitz.legendarygainz.chatgpt.site/)
 
-<h2 align="center"><a href="https://boardwalk-blitz.legendarygainz.chatgpt.site/">Play now</a>　·　<a href="https://github.com/vibecodooor/boardwalk-blitz/releases/download/v1.0.0/Boardwalk-Blitz-Trailer.mp4">30-second trailer</a>　·　<a href="https://github.com/vibecodooor/boardwalk-blitz/releases/download/v1.0.0/Boardwalk-Blitz.html">Play offline</a></h2>
+<h2 align="center"><a href="https://boardwalk-blitz.legendarygainz.chatgpt.site/">Play now</a>　·　<a href="https://github.com/vibecodooor/boardwalk-blitz/releases/download/v1.1.0/Boardwalk-Blitz-Trailer.mp4">30-second trailer</a>　·　<a href="https://github.com/vibecodooor/boardwalk-blitz/releases/download/v1.1.0/Boardwalk-Blitz.html">Play offline</a></h2>
 
 <p align="center"><b>Three hoops. Sixty seconds. One crowded boardwalk.</b></p>
 
 The first rim is on your left. Cut across the planks to the second, then look back toward the water for the third. The clock starts on your first throw.
 
-<p align="center"><a href="https://boardwalk-blitz.legendarygainz.chatgpt.site/"><img src="media/sweep.gif" width="100%" alt="A player lines up the last shot at Bay City Marina and scores the three-hoop bonus."></a></p>
+<p align="center"><a href="https://boardwalk-blitz.legendarygainz.chatgpt.site/"><img src="media/boardwalk.gif" width="100%" alt="A dribble down the pier sends a coffee cup flying and a phone bouncing across the planks."></a></p>
+
+## Trouble on the pier
+
+Catch someone mid-sip and watch the coffee spill. A phone skips across the boards. A skateboard rolls on without its rider. Each restart shuffles the crowd, their routes and the timing of the next crossing.
+
+A body hit buys a few seconds. A headshot keeps someone down for the round. Knock someone over the edge and wait for them to surface. Each follow-up dunk earns **75 points** before the combo multiplier. Only the first trip overboard counts toward **OUT**.
 
 ## Beat the clock
 
@@ -26,11 +32,11 @@ Open **Pause → Sprint times** for the top ten. After a sweep, enter three lett
 | Change camera | V | Pause → Wide view |
 | Pause | Esc | Tap the pause icon |
 
-Turn on **Sound** in the pause menu for footsteps, throws, bounces, impacts, splashes and the snap of the net. Pick **Free play** to explore the waterfront without a timer.
+Turn on **Sound** in the pause menu for footsteps, a bouncing ball, startled yelps, clattering phones, splashes and the snap of the net. Pick **Free play** to explore the waterfront without a timer.
 
 ## Run it locally
 
-[Download the standalone HTML](https://github.com/vibecodooor/boardwalk-blitz/releases/download/v1.0.0/Boardwalk-Blitz.html) and open it in a browser with WebGL 2. It includes the models, textures, fonts and sounds. Your browser saves your best Blitz score and sprint time locally.
+[Download the standalone HTML](https://github.com/vibecodooor/boardwalk-blitz/releases/download/v1.1.0/Boardwalk-Blitz.html) and open it in a browser with WebGL 2. It includes the models, textures, fonts and sounds. Your browser saves your best Blitz score and sprint time locally.
 
 To build from source, use Node.js 24 or later.
 
